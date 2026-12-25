@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Corner Clock: the time, when you want it</title>
+<meta name="description" content="A tiny, free Mac app. Move your mouse to the bottom right corner and the time appears in the middle of the screen. Move away and it's gone.">
+<meta property="og:title" content="Corner Clock">
+<meta property="og:description" content="Move your mouse to the corner to see the time. Move away and it's gone.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://obliviex.github.io/corner-clock/">
+<meta name="theme-color" content="#e9f0fb">
+<link rel="icon" type="image/svg+xml" href="./img/icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400..900&display=swap">
+<link rel="stylesheet" href="./style.css">
+<script>document.documentElement.classList.add('js')</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="nav">
+  <a class="logo" href="#top"><img src="./img/icon.svg" width="36" height="36" alt="">Corner Clock</a>
+  <nav aria-label="Main"><a href="#day">All day</a><a href="#small">Features</a><a href="#start">Start</a><a href="#faq">FAQ</a></nav>
+  <a class="btn small" href="https://github.com/Obliviex/corner-clock">GitHub</a>
+</header>
+
+<main id="main">
+  <section class="hero" id="top">
+    <h1 data-blur>The time, only when you <em>want it.</em></h1>
+    <p data-blur>Move your mouse to the bottom right corner and the time appears in the middle of your screen. Move away and it's gone.</p>
+    <div class="get">
+      <a class="btn" href="https://github.com/Obliviex/corner-clock/releases/latest/download/Corner-Clock.dmg"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg> Get it for Mac</a>
+      <button class="btn quiet" id="try">Show me the time</button>
+    </div>
+    <small data-blur><span class="mouse">Or try it right here: move your mouse to the bottom right corner of this page.<br></span>Free. Needs a Mac with Apple Silicon (M1 or newer) and macOS 13 or later.</small>
+
+    <div class="demo playing">
+      <div class="screen" role="img" aria-label="A Mac screen. The mouse moves to the bottom right corner, the time appears in the middle, then the mouse leaves and the time fades away.">
+        <div class="menubar"><i></i><i></i><i></i><i></i><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg></div>
+        <div class="win back"><span></span></div>
+        <div class="win"><span></span><p></p><p></p><p></p><p></p><p></p><p></p></div>
+        <div class="dock"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="spot"></div>
+        <div class="glass" data-now>9:41 AM</div>
+        <svg class="cursor" viewBox="0 0 24 24"><path d="M5 2.5v17l4.6-4.2 2.9 6.4 3-1.4-2.9-6.2 6.2-.6z"/></svg>
+      </div>
+      <button class="play" aria-label="Pause the animation"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-play" d="M8 5v14l11-7z"/><path class="i-pause" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
+    </div>
+  </section>
+
+  <section class="day" id="day">
+    <div class="pin">
+      <div class="sky dawn"></div><div class="sky noon"></div><div class="sky dusk"></div><div class="sky night"></div>
+      <h2 data-blur>From first light to way too late.</h2>
+      <p data-blur>Big enough to read at a glance, and set the way your Mac is.</p>
+      <div class="glass big" id="scrolled" aria-hidden="true">9:41 AM</div>
+      <div class="picker" role="group" aria-label="Time format">
+        <button aria-pressed="true">12-hour</button>
+        <button aria-pressed="false">24-hour</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="small-things" id="small">
+    <h2 data-blur>Small on <em>purpose.</em></h2>
+    <div class="cards">
+      <article data-blur><h3>Never in the way</h3><p>There's no window to move around and nothing in the Dock. Even while the time is showing, clicks go straight through it.</p></article>
+      <article data-blur><h3>Tiny</h3><p>The whole download is about 0.3 MB, smaller than most photos on your phone.</p></article>
+      <article data-blur><h3>Private</h3><p>No account and no tracking. It only goes online to look for a new version of itself.</p></article>
+    </div>
+  </section>
+
+  <section class="start" id="start">
+    <h2 data-blur>Ready in <em>a minute.</em></h2>
+    <div>
+      <ol>
+        <li data-blur><strong>Get the app.</strong> Open the DMG and drag Corner Clock into Applications.</li>
+        <li data-blur><strong>Allow it once.</strong> The first time, macOS will say it can't verify the developer. Close that message, go to System Settings, then Privacy &amp; Security, scroll down and choose Open Anyway.</li>
+        <li data-blur><strong>Go to the corner.</strong> Move your mouse to the bottom right and there's the time.</li>
+      </ol>
+      <div class="get">
+        <a class="btn" href="https://github.com/Obliviex/corner-clock/releases/latest/download/Corner-Clock.dmg"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg> Get it for Mac</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="faq" id="faq">
+    <h2 data-blur>Good <em>questions.</em></h2>
+    <div>
+      <details data-blur><summary>Is it free?</summary><p>Yes. There's no account and no ads.</p></details>
+      <details data-blur><summary>My Mac already does something in that corner. What now?</summary><p>macOS can start a Quick Note or lock the screen when the mouse touches the very corner. Corner Clock shows the time a little before that, so you can stop just short of it. To turn the Mac's own action off, go to System Settings, then Desktop &amp; Dock, choose Hot Corners at the bottom and set the bottom right one to the dash.</p></details>
+      <details data-blur><summary>Why does my Mac say it can't verify the app?</summary><p>macOS shows that message for apps that aren't registered with Apple, which costs $99 a year. You only have to allow the app once: go to System Settings, then Privacy &amp; Security, and choose Open Anyway.</p></details>
+      <details data-blur><summary>How do I quit it?</summary><p>Click the small clock in the menu bar at the top of your screen and choose Quit Corner Clock. Open at Login is in the same menu.</p></details>
+      <details data-blur><summary>How does it update?</summary><p>By itself. It downloads new versions in the background. When one is ready, the clock in the menu bar gets a small mark and its menu says Restart to Update.</p></details>
+    </div>
+  </section>
+</main>
+
+<footer><span>Corner Clock</span><a href="https://obliviex.github.io/">More apps by Obliviex</a></footer>
+<div class="glass" id="overlay" data-now aria-hidden="true">9:41 AM</div>
+<script type="module" src="./site.js"></script>
+</body>
+</html>
