@@ -11,7 +11,8 @@ Move your mouse to the bottom right corner and the time appears in the middle of
 ```
 
 - `CornerClock.swift`: the corner, the clock and the menu
-- `Update.swift`: finding, checking and installing updates
+- `Themes.swift`: how the time can look, and the window to pick from
+- `Update.swift`: finding, checking and installing updates, by itself unless that is turned off in the menu
 - `icon.swift`: draws the icon
 - `site/`: the website, published by GitHub when `main` changes
 

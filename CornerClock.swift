@@ -15,6 +15,11 @@ func isInCorner(_ mouse: NSPoint, of screen: NSRect, within size: CGFloat) -> Bo
 
 final class Clock: ObservableObject {
     @Published var text = ""
+    @Published var shown = false
+    @Published var picking = false
+    @Published var theme = Theme(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "") ?? .liquid {
+        didSet { UserDefaults.standard.set(theme.rawValue, forKey: "theme") }
+    }
     private let formatter: DateFormatter = {
         let f = DateFormatter()
         f.locale = .autoupdatingCurrent
@@ -26,43 +31,36 @@ final class Clock: ObservableObject {
     func refresh() {
         formatter.timeZone = .current
         let now = formatter.string(from: Date())
-        if now != text { text = now }
+        guard now != text else { return }
+        if text.isEmpty || !(shown || picking) { text = now } else { withAnimation(.spring(response: 0.5, dampingFraction: 0.75)) { text = now } }
     }
 }
 
+/// Swells into view and shrinks away again.
 struct ClockView: View {
     @ObservedObject var clock: Clock
+    @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 48, style: .continuous)
-        let time = Text(clock.text)
-            .font(.system(size: 120, weight: .semibold, design: .rounded))
-            .monospacedDigit()
-            .lineLimit(1)
-            .fixedSize()
-            .padding(.horizontal, 56)
-            .padding(.vertical, 24)
-        Group {
-            if #available(macOS 26.0, *) {
-                time.glassEffect(.regular, in: shape)
-            } else {
-                time.background(.regularMaterial, in: shape)
-            }
-        }
-        .padding(40)
+        ThemedTime(theme: clock.theme, text: clock.text, moving: clock.shown)
+            .scaleEffect(clock.shown || still ? 1 : 0.82)
+            .animation(.spring(response: 0.38, dampingFraction: 0.68), value: clock.shown)
+            .padding(40)
     }
 }
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate {
     private let clock = Clock()
     private var panel: NSPanel!
     private var host: NSHostingView<ClockView>!
     private var statusItem: NSStatusItem!
     private var loginItem: NSMenuItem!
+    private var autoItem: NSMenuItem!
     private let updates = UpdateMenu()
     private var timer: Timer?
     private var shownOn: NSRect?
+    private var picker: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         clock.refresh()
@@ -74,7 +72,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
-        panel.level = .screenSaver
+        // some games and players fill the screen with a window that sits above even screen savers
+        panel.level = NSWindow.Level(rawValue: Int(CGShieldingWindowLevel()) + 1)
         panel.ignoresMouseEvents = true
         panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
@@ -83,7 +82,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let menu = NSMenu()
         menu.delegate = self
         menu.autoenablesItems = false
+        let themes = NSMenuItem(title: "Themes…", action: #selector(pickTheme), keyEquivalent: "")
+        themes.target = self
+        menu.addItem(themes)
+        menu.addItem(.separator())
         menu.addItem(updates.status)
+        autoItem = NSMenuItem(title: "Update Automatically", action: #selector(toggleAuto), keyEquivalent: "")
+        autoItem.target = self
+        menu.addItem(autoItem)
         menu.addItem(.separator())
         loginItem = NSMenuItem(title: "Open at Login", action: #selector(toggleLogin), keyEquivalent: "")
         loginItem.target = self
@@ -97,6 +103,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.statusItem.button?.image = NSImage(
                 systemSymbolName: ready ? "clock.badge.exclamationmark" : "clock",
                 accessibilityDescription: ready ? "Corner Clock, update ready" : "Corner Clock")
+        }
+        updates.isFree = { [weak self] in
+            guard let self else { return true }
+            return self.shownOn == nil && !self.clock.picking && NSApp.modalWindow == nil
         }
         updates.start()
 
@@ -143,8 +153,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    @objc private func pickTheme() {
+        if picker == nil {
+            let window = NSWindow(contentViewController: NSHostingController(rootView: ThemePicker(clock: clock)))
+            window.title = "Themes"
+            window.styleMask = [.titled, .closable, .fullSizeContentView]
+            window.titlebarAppearsTransparent = true
+            window.titleVisibility = .hidden
+            window.isMovableByWindowBackground = true
+            window.appearance = NSAppearance(named: .darkAqua)
+            window.isReleasedWhenClosed = false
+            window.delegate = self
+            window.center()
+            picker = window
+        }
+        clock.refresh()
+        clock.picking = true
+        NSApp.activate(ignoringOtherApps: true)
+        picker?.makeKeyAndOrderFront(nil)
+    }
+    func windowWillClose(_ notification: Notification) { clock.picking = false }
+
     private func check() {
         let mouse = NSEvent.mouseLocation
+        if clock.picking { clock.refresh() }
         if let screen = shownOn, isInCorner(mouse, of: screen, within: hideBeyond) {
             clock.refresh()
             place(on: screen)
@@ -153,9 +185,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             clock.refresh()
             place(on: screen.frame)
             panel.orderFrontRegardless()
+            clock.shown = true
             fade(to: 1)
         } else if shownOn != nil {
             shownOn = nil
+            clock.shown = false
             fade(to: 0)
         }
     }
@@ -170,7 +204,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func fade(to alpha: CGFloat) {
         NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.15
+            context.duration = 0.2
             panel.animator().alphaValue = alpha
         } completionHandler: { [weak self] in
             MainActor.assumeIsolated {
@@ -182,7 +216,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func menuWillOpen(_ menu: NSMenu) {
         loginItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
+        autoItem.state = updates.automatic ? .on : .off
     }
+
+    @objc private func toggleAuto() { updates.automatic.toggle() }
 
     @objc private func toggleLogin() {
         do {

@@ -120,12 +120,13 @@ enum Updater {
     }
 
     /// Waits for this process to end, then opens the app again.
-    static func reopen(_ app: URL) throws {
+    /// `quietly` leaves whatever is in front where it is.
+    static func reopen(_ app: URL, quietly: Bool = false) throws {
         let script = "i=0; while kill -0 \"$1\" 2>/dev/null && [ $i -lt 300 ]; do sleep 0.1; i=$((i+1)); done; "
-            + "for n in 1 2 3 4 5; do /usr/bin/open \"$2\" && exit 0; sleep 1; done"
+            + "for n in 1 2 3 4 5; do /usr/bin/open $3 \"$2\" && exit 0; sleep 1; done"
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        process.arguments = ["-c", script, "reopen", String(ProcessInfo.processInfo.processIdentifier), app.path]
+        process.arguments = ["-c", script, "reopen", String(ProcessInfo.processInfo.processIdentifier), app.path, quietly ? "-g" : ""]
         try process.run()
     }
 
@@ -166,12 +167,20 @@ enum Updater {
     }
 }
 
-/// Checks by itself every hour and when the Mac wakes, and puts what it finds in the menu.
+/// Checks by itself every hour and when the Mac wakes, and installs what it finds once nobody is using the clock.
 @MainActor
 final class UpdateMenu: NSObject {
     let status = NSMenuItem(title: "", action: #selector(act), keyEquivalent: "")
     /// Called when an update is ready, or no longer is.
     var onReady: (Bool) -> Void = { _ in }
+    /// Whether the app can close for a moment without anyone noticing.
+    var isFree: () -> Bool = { true }
+    var automatic: Bool {
+        get { UserDefaults.standard.object(forKey: "autoUpdate") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "autoUpdate") }
+    }
+    /// After an install that didn't work, the next try waits a while. Until then it can be done from the menu.
+    private var notBefore = Date.distantPast
 
     private enum State { case idle, checking, downloading, failed, installing, ready(Release, URL) }
     private var state = State.idle { didSet { show() } }
@@ -185,6 +194,26 @@ final class UpdateMenu: NSObject {
         ) { [weak self] _ in MainActor.assumeIsolated { self?.schedule(after: 15) } } // time for Wi-Fi to come back
         Task.detached { Updater.removeOldVersion() }
         check()
+        let quiet = Timer(timeInterval: 5, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.installQuietly() } }
+        quiet.tolerance = 2
+        RunLoop.main.add(quiet, forMode: .default) // not while a menu is open
+    }
+
+    private func installQuietly() {
+        guard automatic, case .ready(let release, let dmg) = state, Date() >= notBefore, Updater.replaceable != nil, isFree() else { return }
+        state = .installing
+        Task {
+            do {
+                let app = try await Task.detached { try Updater.replaceSelf(with: dmg, version: release.version) }.value
+                while !isFree() { try await Task.sleep(for: .seconds(1)) }
+                try Updater.reopen(app, quietly: true)
+                NSApp.terminate(nil)
+            } catch {
+                NSLog("Quiet install failed: %@", String(describing: error))
+                notBefore = Date().addingTimeInterval(3600)
+                state = .ready(release, dmg)
+            }
+        }
     }
 
     private func schedule(after seconds: TimeInterval) {
@@ -204,7 +233,7 @@ final class UpdateMenu: NSObject {
         Task {
             do {
                 if let release = try await Updater.check() {
-                    if case .ready(let known, _) = before, known.version == release.version {} else {
+                    if case .ready(let known, let dmg) = before, known.version == release.version, FileManager.default.fileExists(atPath: dmg.path) {} else {
                         state = .downloading
                         state = .ready(release, try await Updater.download(release))
                     }

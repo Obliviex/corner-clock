@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 app="build/Corner Clock.app"
 rm -rf build
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" build/icon.iconset
-swiftc -O -parse-as-library -swift-version 5 -enable-bare-slash-regex -target arm64-apple-macosx13.0 CornerClock.swift Update.swift -o "$app/Contents/MacOS/CornerClock"
+swiftc -O -parse-as-library -swift-version 5 -enable-bare-slash-regex -target arm64-apple-macosx13.0 CornerClock.swift Themes.swift Update.swift -o "$app/Contents/MacOS/CornerClock"
 swift icon.swift build/icon.png
 for s in 16 32 128 256 512; do
   sips -z $s $s build/icon.png --out "build/icon.iconset/icon_${s}x${s}.png" >/dev/null
