@@ -21,7 +21,7 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="nav">
   <a class="logo" href="#top"><img src="./img/icon.svg" width="36" height="36" alt="">Corner Clock</a>
-  <nav aria-label="Main"><a href="#day">All day</a><a href="#small">Features</a><a href="#start">Start</a><a href="#faq">FAQ</a></nav>
+  <nav aria-label="Main"><a href="#day">All day</a><a href="#themes">Themes</a><a href="#small">Features</a><a href="#start">Start</a><a href="#faq">FAQ</a></nav>
   <a class="btn small" href="https://github.com/Obliviex/corner-clock">GitHub</a>
 </header>
 
@@ -42,7 +42,7 @@
         <div class="win"><span></span><p></p><p></p><p></p><p></p><p></p><p></p></div>
         <div class="dock"><i></i><i></i><i></i><i></i><i></i><i></i></div>
         <div class="spot"></div>
-        <div class="glass" data-now>9:41 AM</div>
+        <div class="shown" data-now>9:41 AM</div>
         <svg class="cursor" viewBox="0 0 24 24"><path d="M5 2.5v17l4.6-4.2 2.9 6.4 3-1.4-2.9-6.2 6.2-.6z"/></svg>
       </div>
       <button class="play" aria-label="Pause the animation"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-play" d="M8 5v14l11-7z"/><path class="i-pause" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
@@ -62,11 +62,21 @@
     </div>
   </section>
 
+  <section class="themes" id="themes">
+    <h2 data-blur>Eight ways to <em>tell time.</em></h2>
+    <p data-blur>Pick one here and <span class="mouse">the corner of this page changes too.</span><span class="touch">see your own time in it.</span> In the app, click the clock in the menu bar and choose Themes.</p>
+    <div class="stage" data-blur>
+      <i></i><i></i><i></i>
+      <div class="shown" data-now id="stage" role="img" aria-label="The time in the chosen theme">9:41 AM</div>
+    </div>
+    <div class="choose" role="group" aria-label="Theme" data-blur></div>
+  </section>
+
   <section class="small-things" id="small">
     <h2 data-blur>Small on <em>purpose.</em></h2>
     <div class="cards">
       <article data-blur><h3>Never in the way</h3><p>There's no window to move around and nothing in the Dock. Even while the time is showing, clicks go straight through it.</p></article>
-      <article data-blur><h3>Tiny</h3><p>The whole download is about 0.3 MB, smaller than most photos on your phone.</p></article>
+      <article data-blur><h3>Tiny</h3><p>The whole download is about 0.5 MB, smaller than most photos on your phone.</p></article>
       <article data-blur><h3>Private</h3><p>No account and no tracking. It only goes online to look for a new version of itself.</p></article>
     </div>
   </section>
@@ -98,7 +108,23 @@
 </main>
 
 <footer><span>Corner Clock</span><a href="https://obliviex.github.io/">More apps by Obliviex</a></footer>
-<div class="glass" id="overlay" data-now aria-hidden="true">9:41 AM</div>
+<div id="overlay" data-now aria-hidden="true">9:41 AM</div>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+  <!-- turns plain letters into drops of water: clear in the middle, light along one edge, dark along the other -->
+  <filter id="wet" x="-10%" y="-20%" width="120%" height="150%" color-interpolation-filters="sRGB">
+    <feMorphology in="SourceAlpha" operator="erode" radius="1.2" result="thin"/>
+    <feGaussianBlur in="thin" stdDeviation="8" result="soft"/>
+    <feOffset in="soft" dx="-4" dy="-6" result="up"/>
+    <feOffset in="soft" dx="4" dy="6" result="down"/>
+    <feFlood flood-color="#fff" flood-opacity=".95"/><feComposite in2="down" operator="out"/><feComposite in2="SourceAlpha" operator="in" result="light"/>
+    <feFlood flood-color="#0a1f55" flood-opacity=".75"/><feComposite in2="up" operator="out"/><feComposite in2="SourceAlpha" operator="in" result="deep"/>
+    <feFlood flood-color="#fff" flood-opacity=".95"/><feComposite in2="thin" operator="out"/><feComposite in2="SourceAlpha" operator="in" result="edge"/>
+    <feFlood flood-color="#6a8ee8" flood-opacity=".42"/><feComposite in2="SourceAlpha" operator="in" result="body"/>
+    <feGaussianBlur in="SourceAlpha" stdDeviation="10"/><feOffset dy="10"/><feComposite in2="SourceAlpha" operator="out" result="fall"/>
+    <feFlood flood-color="#06103a" flood-opacity=".42"/><feComposite in2="fall" operator="in" result="shadow"/>
+    <feMerge><feMergeNode in="shadow"/><feMergeNode in="body"/><feMergeNode in="deep"/><feMergeNode in="light"/><feMergeNode in="edge"/></feMerge>
+  </filter>
+</svg>
 <script type="module" src="./site.js"></script>
 </body>
 </html>

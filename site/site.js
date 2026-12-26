@@ -1,3 +1,5 @@
+import { THEMES, draw } from './themes.js'
+
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches
 const clamp = (v) => Math.min(1, Math.max(0, v))
 
@@ -27,13 +29,40 @@ const seen = new IntersectionObserver((entries) => {
 document.querySelectorAll('[data-blur]').forEach((el) => seen.observe(el))
 
 // ---- the real time, the way this device writes it ----
+// the glass filter works in pixels, so small clocks need a finer one
+const fine = document.querySelector('#wet').cloneNode(true)
+fine.id = 'wet-small'
+for (const el of fine.children) for (const a of ['dx', 'dy', 'stdDeviation', 'radius']) if (el.hasAttribute(a)) el.setAttribute(a, el.getAttribute(a) * 0.42)
+document.querySelector('#wet').after(fine)
+
 const now = document.querySelectorAll('[data-now]')
+let theme = THEMES[0]
 function refresh() {
-  const text = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-  now.forEach((el) => { if (el.textContent !== text) el.textContent = text })
+  const text = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', numberingSystem: 'latn' })
+  now.forEach((el) => draw(el, theme, text))
 }
 refresh()
 setInterval(refresh, 1000)
+
+// ---- picking a theme changes every clock on the page that shows the real time ----
+const stage = document.querySelector('#stage')
+const choices = THEMES.map((name) => {
+  const b = document.createElement('button')
+  b.type = 'button'
+  b.textContent = name
+  b.addEventListener('click', () => pick(name))
+  return b
+})
+document.querySelector('.choose').append(...choices)
+function pick(name) {
+  const changed = name !== theme
+  theme = name
+  refresh()
+  choices.forEach((b) => b.setAttribute('aria-pressed', b.textContent === name))
+  stage.setAttribute('aria-label', `The time in the ${name} theme`)
+  if (changed && !still) stage.animate([{ opacity: 0, filter: 'blur(18px)', scale: 0.86 }, { opacity: 1, filter: 'blur(0)', scale: 1 }], { duration: 520, easing: 'cubic-bezier(.3, 1.4, .5, 1)' })
+}
+pick(theme)
 
 // ---- the page has a corner too: same distances as the app ----
 const overlay = document.querySelector('#overlay')
