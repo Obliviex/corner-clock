@@ -7,32 +7,43 @@ enum Theme: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
-/// The time split into the big part ("8:20") and what stands beside it ("PM"), in whichever order the Mac uses.
+/// Hours and minutes. AM and PM are left out, as on the Lock Screen, and every language gets the same colon.
 struct Face: Equatable {
-    var main: [Character] = []
-    var side = ""
-    var sideFirst = false
-
+    let hours: String, minutes: String
     init(_ text: String) {
-        guard let first = text.firstIndex(where: \.isWholeNumber), let last = text.lastIndex(where: \.isWholeNumber) else { side = text; return }
-        // some languages write a letter in the middle, such as "20 h 20"
-        main = text[first...last].filter { !$0.isWhitespace }
-        let before = text[..<first].trimmingCharacters(in: .whitespaces), after = text[text.index(after: last)...].trimmingCharacters(in: .whitespaces)
-        side = before.isEmpty ? after : before
-        sideFirst = !before.isEmpty
+        let parts = text.split { !$0.isWholeNumber }.map(String.init)
+        hours = parts.first ?? ""
+        minutes = parts.count > 1 ? parts[1] : ""
+    }
+    var text: String { "\(hours):\(minutes)" }
+}
+
+enum Type {
+    /// San Francisco, with the colon raised to sit in the middle of the digits.
+    static func font(_ size: CGFloat, _ weight: NSFont.Weight, _ width: NSFont.Width = .standard, rounded: Bool = false) -> NSFont {
+        var d = NSFont.systemFont(ofSize: size, weight: weight, width: width).fontDescriptor
+        if rounded { d = NSFont.systemFont(ofSize: size, weight: weight).fontDescriptor.withDesign(.rounded) ?? d }
+        d = d.addingAttributes([.featureSettings: [[NSFontDescriptor.FeatureKey.typeIdentifier: kCaseSensitiveLayoutType, .selectorIdentifier: kCaseSensitiveLayoutOnSelector]]])
+        return NSFont(descriptor: d, size: size) ?? .systemFont(ofSize: size, weight: weight)
     }
 }
 
 extension View {
-    /// Real liquid glass on macOS 26 and later, frosted glass with a bright rim before that.
+    /// Liquid glass on macOS 26 and later, frosted glass with a fine edge before that.
     @ViewBuilder func glass<S: Shape>(_ shape: S, tint: Color? = nil, clear: Bool = false) -> some View {
         if #available(macOS 26.0, *) {
-            // painted on, because macOS drops the glass's own tint in windows that aren't in front, as the clock never is
-            background { shape.fill(tint ?? .clear) }.glassEffect(clear ? .clear : .regular, in: shape)
+            glassEffect((clear ? Glass.clear : .regular).tint(tint), in: shape)
         } else {
-            background { shape.fill(tint ?? .clear) }.background(.ultraThinMaterial, in: shape)
-                .overlay { shape.stroke(LinearGradient(colors: [.white.opacity(0.6), .white.opacity(0.08), .white.opacity(0.3)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1) }
+            background { shape.fill(tint ?? .clear) }.background(.ultraThinMaterial, in: shape).overlay { shape.stroke(.white.opacity(0.25), lineWidth: 0.5) }
         }
+    }
+    /// The dark pane several themes share: same shape, same margins, a hairline of light around it.
+    func pane(_ fill: some ShapeStyle) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 60, style: .continuous)
+        return padding(.horizontal, 60).frame(height: 236)
+            .background { shape.fill(fill) }
+            .overlay { shape.strokeBorder(.white.opacity(0.14), lineWidth: 1) }
+            .shadow(color: .black.opacity(0.28), radius: 30, y: 14)
     }
 }
 
@@ -48,7 +59,9 @@ struct ThemedTime: View {
         Group {
             switch theme {
             case .liquid: Liquid(face: face)
-            case .frost: Frost(text: text)
+            case .frost:
+                Text(face.text).font(Font(Type.font(156, .semibold))).foregroundStyle(.white)
+                    .padding(.horizontal, 60).frame(height: 236).glass(RoundedRectangle(cornerRadius: 60, style: .continuous))
             case .bubbles: Bubbles(face: face, moving: moving && !still)
             case .pixel: Pixels(face: face)
             case .glow: Glow(face: face, moving: moving && !still)
@@ -57,35 +70,18 @@ struct ThemedTime: View {
             case .digital: Digital(face: face)
             }
         }
+        .lineLimit(1)
         .contentTransition(.numericText())
         .fixedSize()
         .accessibilityElement(children: .ignore).accessibilityLabel(text)
     }
 }
 
-/// Puts AM or PM on the side it belongs.
-private struct Beside<Main: View, Side: View>: View {
-    let face: Face
-    var spacing: CGFloat = 16
-    var alignment = VerticalAlignment.lastTextBaseline
-    @ViewBuilder let main: Main
-    @ViewBuilder let side: Side
-    var body: some View {
-        HStack(alignment: alignment, spacing: spacing) {
-            if face.sideFirst { side }
-            main
-            if !face.side.isEmpty, !face.sideFirst { side }
-        }
-    }
-}
-
-// ---- liquid glass: the digits themselves are glass ----
+// ---- liquid glass: the digits themselves are glass, and nothing else is there ----
 struct Letters: Shape {
     let path: Path, size: CGSize
-    init(_ text: String, size points: CGFloat, weight: NSFont.Weight) {
-        let base = NSFont.systemFont(ofSize: points, weight: weight)
-        let font = base.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: points) } ?? base
-        let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font, .kern: points * 0.02]))
+    init(_ text: String, _ font: NSFont) {
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font]))
         let all = CGMutablePath()
         for run in CTLineGetGlyphRuns(line) as! [CTRun] {
             let n = CTRunGetGlyphCount(run), used = (CTRunGetAttributes(run) as NSDictionary)[kCTFontAttributeName] as! CTFont
@@ -106,265 +102,172 @@ struct Letters: Shape {
 private struct Liquid: View {
     let face: Face
     var body: some View {
-        Beside(face: face, spacing: 22, alignment: .bottom) { word(String(face.main), 210, .black) } side: { word(face.side, 62, .heavy) }
-            .padding(24)
-    }
-    private func word(_ text: String, _ points: CGFloat, _ weight: NSFont.Weight) -> some View {
-        let letters = Letters(text, size: points, weight: weight)
-        return Color.clear.frame(width: letters.size.width, height: letters.size.height)
-            .glass(letters, clear: true)
-            // light pooling inside, bright along the top left and deeper at the bottom right, like a thick drop of water
-            .overlay {
-                ZStack {
-                    letters.fill(LinearGradient(colors: [.white.opacity(0.42), .white.opacity(0.04), .cyan.opacity(0.16)], startPoint: .top, endPoint: .bottom))
-                    letters.stroke(Color(red: 0, green: 0.1, blue: 0.3).opacity(0.55), lineWidth: points / 11).blur(radius: points / 32).offset(x: -points / 60, y: -points / 40)
-                    letters.stroke(.white.opacity(0.95), lineWidth: points / 16).blur(radius: points / 44).offset(x: points / 80, y: points / 50)
-                }.clipShape(letters)
-            }
-            .overlay { letters.stroke(LinearGradient(colors: [.white, .white.opacity(0.45), .white.opacity(0.9)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: max(1, points / 110)) }
-            // a shadow around it, so the time can be read on any background
-            .background { letters.stroke(.black.opacity(0.3), lineWidth: points / 45).blur(radius: points / 70); letters.fill(.black.opacity(0.3)).blur(radius: points / 14).offset(y: points / 18) }
+        let letters = Letters(face.text, Type.font(290, .semibold, .condensed))
+        Color.clear.frame(width: letters.size.width, height: letters.size.height).glass(letters, tint: .white.opacity(0.36)).padding(20)
     }
 }
 
-// ---- frost: a calm pane, how the clock first looked ----
-private struct Frost: View {
-    let text: String
-    var body: some View {
-        Text(text).font(.system(size: 120, weight: .semibold, design: .rounded)).monospacedDigit().lineLimit(1)
-            .padding(.horizontal, 56).padding(.vertical, 24)
-            .glass(RoundedRectangle(cornerRadius: 48, style: .continuous))
-    }
-}
-
-// ---- bubbles: drops of colored glass that float and stick together ----
+// ---- bubbles: clear drops that drift and join ----
 private struct Bubbles: View {
     let face: Face
     let moving: Bool
-    private static let colors: [Color] = [.cyan, .blue, .purple, .pink, .orange, .mint]
     var body: some View {
         TimelineView(.animation(paused: !moving)) { time in
             let t = moving ? time.date.timeIntervalSinceReferenceDate : 0
-            if #available(macOS 26.0, *) { GlassEffectContainer(spacing: 26) { row(t) } } else { row(t) }
-        }.padding(24)
+            if #available(macOS 26.0, *) { GlassEffectContainer(spacing: 22) { row(t) } } else { row(t) }
+        }.padding(20)
     }
     private func row(_ t: Double) -> some View {
-        Beside(face: face, spacing: 4, alignment: .center) {
-            HStack(spacing: 4) {
-                ForEach(face.main.indices, id: \.self) { i in
-                    let c = face.main[i], small = !c.isWholeNumber
-                    drop(String(c), small ? 62 : 150, small ? 50 : 104, i).offset(y: sin(t * 1.5 + Double(i) * 1.1) * 9)
-                }
+        HStack(spacing: 18) {
+            group(face.hours, t, 0)
+            VStack(spacing: 30) { ForEach(0..<2) { i in Color.clear.frame(width: 26, height: 26).glass(Circle(), tint: .white.opacity(0.35)).offset(y: drift(t, 2.5 + Double(i) * 0.4)) } }
+            group(face.minutes, t, 4)
+        }
+    }
+    private func group(_ digits: String, _ t: Double, _ first: Double) -> some View {
+        HStack(spacing: -4) {
+            ForEach(Array(digits.enumerated()), id: \.offset) { i, c in
+                Text(String(c)).font(Font(Type.font(112, .semibold, rounded: true))).foregroundStyle(.white)
+                    .frame(width: 168, height: 168).glass(Circle()).offset(y: drift(t, first + Double(i) * 1.2))
             }
-        } side: { drop(face.side, 92, 32, 5).offset(y: sin(t * 1.5 + 6) * 9) }
+        }
     }
-    private func drop(_ s: String, _ size: CGFloat, _ font: CGFloat, _ i: Int) -> some View {
-        Text(s).font(.system(size: font, weight: .heavy, design: .rounded)).minimumScaleFactor(0.5).lineLimit(1).foregroundStyle(.white)
-            .shadow(color: .black.opacity(0.35), radius: 6, y: 2)
-            .frame(width: size, height: size)
-            // the shine goes on before the glass, or the glass covers it
-            .overlay { Ellipse().fill(LinearGradient(colors: [.white.opacity(0.6), .white.opacity(0)], startPoint: .top, endPoint: .bottom)).frame(width: size * 0.62, height: size * 0.34).offset(y: -size * 0.29).blur(radius: size / 40) }
-            .overlay { Circle().strokeBorder(LinearGradient(colors: [.white.opacity(0.9), .white.opacity(0.1), .white.opacity(0.5)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.5) }
-            .glass(Circle(), tint: Bubbles.colors[i % 6].opacity(0.55))
-    }
+    private func drift(_ t: Double, _ phase: Double) -> Double { sin(t * 0.9 + phase) * 5 }
 }
 
-// ---- pixel: chunky blocks ----
+// ---- pixel: a bitmap face with two-pixel strokes, perfectly flat ----
 enum PixelFont {
-    private static let known: [Character: [String]] = [
-        "0": [".###.", "#...#", "#..##", "#.#.#", "##..#", "#...#", ".###."], "1": ["..#..", ".##..", "..#..", "..#..", "..#..", "..#..", ".###."],
-        "2": [".###.", "#...#", "....#", "..##.", ".#...", "#....", "#####"], "3": [".###.", "#...#", "....#", "..##.", "....#", "#...#", ".###."],
-        "4": ["#...#", "#...#", "#...#", "#####", "....#", "....#", "....#"], "5": ["#####", "#....", "####.", "....#", "....#", "#...#", ".###."],
-        "6": [".###.", "#....", "#....", "####.", "#...#", "#...#", ".###."], "7": ["#####", "....#", "...#.", "..#..", "..#..", "..#..", "..#.."],
-        "8": [".###.", "#...#", "#...#", ".###.", "#...#", "#...#", ".###."], "9": [".###.", "#...#", "#...#", ".####", "....#", "....#", ".###."],
-        ":": [".", ".", "#", ".", "#", ".", "."], ".": [".", ".", ".", ".", ".", ".", "#"], "h": ["#...", "#...", "#...", "###.", "#..#", "#..#", "#..#"],
-        "A": [".###.", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"], "P": ["####.", "#...#", "#...#", "####.", "#....", "#....", "#...."],
-        "M": ["#...#", "##.##", "#.#.#", "#.#.#", "#...#", "#...#", "#...#"], " ": ["..", "..", "..", "..", "..", "..", ".."]]
+    private static let rows: [[String]] = [
+        [".#####.", "#######", "##...##", "##...##", "##...##", "##...##", "##...##", "##...##", "##...##", "#######", ".#####."],
+        ["..##", ".###", "####", "..##", "..##", "..##", "..##", "..##", "..##", "..##", "..##"],
+        [".#####.", "#######", "##...##", ".....##", "....###", "...###.", "..###..", ".###...", "###....", "#######", "#######"],
+        [".#####.", "#######", "##...##", ".....##", "..#####", "..####.", ".....##", ".....##", "##...##", "#######", ".#####."],
+        ["....###", "...####", "..##.##", ".##..##", "##...##", "##...##", "#######", "#######", ".....##", ".....##", ".....##"],
+        ["#######", "#######", "##.....", "##.....", "######.", "#######", ".....##", ".....##", "##...##", "#######", ".#####."],
+        [".#####.", "#######", "##.....", "##.....", "######.", "#######", "##...##", "##...##", "##...##", "#######", ".#####."],
+        ["#######", "#######", ".....##", ".....##", "....##.", "....##.", "...##..", "...##..", "..##...", "..##...", "..##..."],
+        [".#####.", "#######", "##...##", "##...##", ".#####.", "#######", "##...##", "##...##", "##...##", "#######", ".#####."],
+        [".#####.", "#######", "##...##", "##...##", "##...##", "#######", ".######", ".....##", ".....##", "#######", ".#####."]]
+    private static let colon = ["..", "..", "##", "##", "..", "..", "..", "##", "##", "..", ".."]
+    static func glyph(_ c: Character) -> [String] { c.wholeNumberValue.flatMap { $0 < 10 ? rows[$0] : nil } ?? colon }
+}
 
-    /// Rows of on and off blocks. Letters that aren't drawn above are made from the system font.
-    static func rows(_ c: Character) -> [[Bool]] {
-        if let n = c.wholeNumberValue, n < 10 { return known[Character(String(n))]!.map { $0.map { $0 == "#" } } }
-        return (known[c] ?? known[Character(c.uppercased().prefix(1).description)])?.map { $0.map { $0 == "#" } } ?? drawn(c)
-    }
-    private static func drawn(_ c: Character) -> [[Bool]] {
-        let side = 11
-        var px = [UInt8](repeating: 0, count: side * side)
-        guard let g = CGContext(data: &px, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0) else { return [] }
-        let line = CTLineCreateWithAttributedString(NSAttributedString(string: String(c), attributes: [.font: NSFont.systemFont(ofSize: 11, weight: .medium), .foregroundColor: NSColor.white]))
-        g.textPosition = CGPoint(x: 0, y: 2)
-        CTLineDraw(line, g)
-        return (0..<side).map { y in (0..<side).map { px[y * side + $0] > 110 } }
+private struct PixelShape: Shape {
+    let text: String
+    static let height = 11
+    var width: Int { text.map { PixelFont.glyph($0)[0].count + 2 }.reduce(-2, +) }
+    func path(in r: CGRect) -> Path {
+        let cell = r.height / CGFloat(PixelShape.height)
+        var p = Path(), x = 0
+        for c in text {
+            let rows = PixelFont.glyph(c)
+            for (y, row) in rows.enumerated() { for (i, on) in row.enumerated() where on == "#" { p.addRect(CGRect(x: r.minX + CGFloat(x + i) * cell, y: r.minY + CGFloat(y) * cell, width: cell, height: cell)) } }
+            x += rows[0].count + 2
+        }
+        return p
     }
 }
 
 private struct Pixels: View {
     let face: Face
     var body: some View {
-        Beside(face: face, spacing: 28, alignment: .bottom) { blocks(face.main, 17) } side: { blocks(Array(face.side), 7) }
-            .padding(.horizontal, 48).padding(.vertical, 40)
-            .glass(RoundedRectangle(cornerRadius: 10), tint: .black.opacity(0.45))
-    }
-    private func blocks(_ text: [Character], _ cell: CGFloat) -> some View {
-        let letters = text.map(PixelFont.rows)
-        let width = letters.map { CGFloat(($0.first?.count ?? 0) + 1) }.reduce(0, +) - 1, height = CGFloat(letters.map(\.count).max() ?? 0)
-        return Canvas { g, _ in
-            var x: CGFloat = 0
-            for rows in letters {
-                for (r, row) in rows.enumerated() {
-                    for (c, on) in row.enumerated() where on {
-                        let box = CGRect(x: (x + CGFloat(c)) * cell, y: CGFloat(r) * cell, width: cell, height: cell)
-                        g.fill(Path(box.offsetBy(dx: cell * 0.45, dy: cell * 0.45)), with: .color(.black.opacity(0.55)))
-                    }
-                }
-                x += CGFloat((rows.first?.count ?? 0) + 1)
-            }
-            x = 0
-            for rows in letters {
-                for (r, row) in rows.enumerated() {
-                    for (c, on) in row.enumerated() where on {
-                        let box = CGRect(x: (x + CGFloat(c)) * cell, y: CGFloat(r) * cell, width: cell, height: cell)
-                        let down = Double(r) / Double(max(1, rows.count - 1))
-                        g.fill(Path(box), with: .color(Color(red: 0.45 - 0.33 * down, green: 0.95 - 0.35 * down, blue: 1)))
-                        // light from the top left, like a block
-                        g.fill(Path(CGRect(x: box.minX, y: box.minY, width: cell, height: cell * 0.18)), with: .color(.white.opacity(0.6)))
-                        g.fill(Path(CGRect(x: box.minX, y: box.minY, width: cell * 0.18, height: cell)), with: .color(.white.opacity(0.35)))
-                        g.fill(Path(CGRect(x: box.minX, y: box.maxY - cell * 0.18, width: cell, height: cell * 0.18)), with: .color(.black.opacity(0.22)))
-                    }
-                }
-                x += CGFloat((rows.first?.count ?? 0) + 1)
-            }
-        }.frame(width: (width + 0.5) * cell, height: (height + 0.5) * cell)
+        let shape = PixelShape(text: face.text)
+        shape.fill(.white, style: FillStyle(antialiased: false)).frame(width: CGFloat(shape.width) * 11, height: 121)
+            .pane(Color(red: 0.05, green: 0.05, blue: 0.06))
     }
 }
 
-// ---- glow: a neon sign that breathes ----
+// ---- glow: thin light in a dark room ----
 private struct Glow: View {
     let face: Face
     let moving: Bool
     var body: some View {
         TimelineView(.animation(paused: !moving)) { time in
-            let breath = moving ? 0.8 + 0.2 * sin(time.date.timeIntervalSinceReferenceDate * 2.2) : 1
-            Beside(face: face, spacing: 24, alignment: .bottom) { tube(String(face.main), 170, breath, Color(red: 0.1, green: 0.55, blue: 1)) }
-                side: { tube(face.side, 52, breath, Color(red: 1, green: 0.2, blue: 0.75)) }
-        }
-        .padding(.horizontal, 62).padding(.vertical, 50)
-        .glass(RoundedRectangle(cornerRadius: 56, style: .continuous), tint: .black.opacity(0.6))
-    }
-    private func tube(_ text: String, _ points: CGFloat, _ breath: Double, _ color: Color) -> some View {
-        let letters = Letters(text, size: points, weight: .light), width = points / 26
-        return ZStack {
-            letters.stroke(color, lineWidth: width * 3).blur(radius: points / 6).opacity(breath)
-            letters.stroke(color, lineWidth: width * 2.2).blur(radius: points / 18).opacity(breath)
-            letters.fill(color)
-            letters.stroke(color, lineWidth: width)
-            letters.fill(.white).blur(radius: 1)
-        }.frame(width: letters.size.width, height: letters.size.height)
+            let breath = moving ? 0.86 + 0.14 * sin(time.date.timeIntervalSinceReferenceDate * 1.3) : 1
+            let light = Color(red: 0.2, green: 0.5, blue: 1), digits = Text(face.text).font(Font(Type.font(156, .thin)))
+            ZStack {
+                digits.foregroundStyle(light).blur(radius: 34).opacity(breath)
+                digits.foregroundStyle(light).blur(radius: 10).opacity(breath)
+                digits.foregroundStyle(Color(red: 0.95, green: 0.975, blue: 1))
+            }
+        }.pane(Color(red: 0.02, green: 0.025, blue: 0.045))
     }
 }
 
-// ---- aurora: slow northern lights behind glass, showing through the digits ----
+// ---- aurora: slow northern lights inside the digits, on a pane of glass ----
 private struct Aurora: View {
     let face: Face
     let moving: Bool
-    private static let lights: [Color] = [Color(red: 0.2, green: 1, blue: 0.7), Color(red: 0.15, green: 0.6, blue: 1), Color(red: 0.65, green: 0.35, blue: 1), Color(red: 1, green: 0.4, blue: 0.75), Color(red: 0.2, green: 0.95, blue: 1)]
     var body: some View {
-        let words = Beside(face: face, spacing: 20) {
-            Text(String(face.main)).font(.system(size: 170, weight: .black, design: .rounded)).monospacedDigit()
-        } side: { Text(face.side).font(.system(size: 54, weight: .black, design: .rounded)) }.lineLimit(1)
-        words.foregroundStyle(.clear)
-            .overlay { sky.mask { words } }
-            .background { sky.mask { words }.blur(radius: 30).opacity(0.75) }
-            .padding(.horizontal, 60).padding(.vertical, 18)
-            .glass(RoundedRectangle(cornerRadius: 64, style: .continuous), tint: .black.opacity(0.3))
+        let digits = Text(face.text).font(Font(Type.font(164, .bold, rounded: true)))
+        digits.foregroundStyle(.clear).overlay { sky.mask { digits } }
+            .shadow(color: .black.opacity(0.16), radius: 8, y: 3)
+            .padding(.horizontal, 60).frame(height: 236).glass(RoundedRectangle(cornerRadius: 60, style: .continuous))
     }
-    private var sky: some View {
-        TimelineView(.animation(paused: !moving)) { time in
-            let t = moving ? time.date.timeIntervalSinceReferenceDate * 0.7 : 0
-            GeometryReader { g in
-                ZStack {
-                    Aurora.lights[1]
-                    ForEach(Aurora.lights.indices, id: \.self) { i in
-                        let a = Double(i) * 1.3
-                        Circle().fill(Aurora.lights[i]).frame(width: g.size.width * 0.42)
-                            .position(x: g.size.width * (0.5 + 0.48 * sin(t * (0.5 + 0.11 * Double(i)) + a * 1.7)), y: g.size.height * (0.5 + 0.5 * cos(t * 0.6 + a)))
-                    }
-                }.blur(radius: 34).clipped()
+    private static func c(_ hex: Int) -> Color { Color(red: Double(hex >> 16 & 255) / 255, green: Double(hex >> 8 & 255) / 255, blue: Double(hex & 255) / 255) }
+    private static let colors = [0x7DFFD6, 0x6FE3FF, 0x9CC2FF, 0x8CF5FF, 0xB4B0FF, 0xE3A6FF, 0xA9C4FF, 0xF2A8F0, 0xFFB3D4].map(c)
+    private static func sway(_ t: Double, _ base: Double, _ speed: Double, _ phase: Double, _ reach: Double = 0.16) -> Float { Float(base + sin(t * speed + phase) * reach) }
+    @ViewBuilder private var sky: some View {
+        if #available(macOS 15.0, *) {
+            TimelineView(.animation(paused: !moving)) { time in
+                let t = moving ? time.date.timeIntervalSinceReferenceDate * 0.45 : 0
+                MeshGradient(width: 3, height: 3, points: [[0, 0], [Aurora.sway(t, 0.5, 1.1, 0), 0], [1, 0], [0, Aurora.sway(t, 0.5, 0.9, 2)], [Aurora.sway(t, 0.5, 1, 4, 0.24), Aurora.sway(t, 0.5, 1.3, 1, 0.24)], [1, Aurora.sway(t, 0.5, 1.2, 3)], [0, 1], [Aurora.sway(t, 0.5, 0.8, 5), 1], [1, 1]], colors: Aurora.colors)
             }
-        }
+        } else { LinearGradient(colors: [Aurora.colors[0], Aurora.colors[4], Aurora.colors[7]], startPoint: .topLeading, endPoint: .bottomTrailing) }
     }
 }
 
-// ---- flip: glass cards that turn over with the minute ----
+// ---- flip: two cards, hours and minutes ----
 private struct Turn: ViewModifier {
     let angle: Double
-    func body(content: Content) -> some View { content.rotation3DEffect(.degrees(angle), axis: (x: 1, y: 0, z: 0), perspective: 0.4).opacity(abs(angle) > 85 ? 0 : 1) }
+    func body(content: Content) -> some View { content.rotation3DEffect(.degrees(angle), axis: (x: 1, y: 0, z: 0), perspective: 0.35).opacity(abs(angle) > 85 ? 0 : 1) }
 }
 
 private struct Flip: View {
     let face: Face
-    var body: some View {
-        Beside(face: face, spacing: 14, alignment: .bottom) {
-            HStack(spacing: 10) {
-                ForEach(face.main.indices, id: \.self) { i in
-                    let c = face.main[i]
-                    if c.isWholeNumber { card(c) } else {
-                        Text(String(c)).font(.system(size: 110, weight: .bold, design: .rounded)).foregroundStyle(.white).shadow(color: .black.opacity(0.7), radius: 5).shadow(color: .black.opacity(0.5), radius: 12)
-                    }
-                }
-            }
-        } side: {
-            Text(face.side).font(.system(size: 34, weight: .heavy)).foregroundStyle(.white).padding(.horizontal, 16).padding(.vertical, 10)
-                .glass(RoundedRectangle(cornerRadius: 14, style: .continuous), tint: .black.opacity(0.5))
-        }.padding(20)
-    }
-    private func card(_ c: Character) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
+    var body: some View { HStack(spacing: 14) { card(face.hours); card(face.minutes) }.shadow(color: .black.opacity(0.3), radius: 30, y: 14) }
+    private func card(_ digits: String) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 44, style: .continuous)
         return ZStack {
-            Text(String(c)).font(.system(size: 168, weight: .bold).width(.condensed)).monospacedDigit().foregroundStyle(.white)
-                .id(c).transition(.asymmetric(insertion: .modifier(active: Turn(angle: 90), identity: Turn(angle: 0)), removal: .modifier(active: Turn(angle: -90), identity: Turn(angle: 0))))
+            VStack(spacing: 0) { Color(white: 0.145); Color(white: 0.115) }
+            Text(digits).font(Font(Type.font(214, .bold, .condensed))).foregroundStyle(Color(white: 0.96))
+                .id(digits).transition(.asymmetric(insertion: .modifier(active: Turn(angle: 90), identity: Turn(angle: 0)), removal: .modifier(active: Turn(angle: -90), identity: Turn(angle: 0))))
+            Color(white: 0.04).frame(height: 3)
         }
-        .frame(width: 132, height: 200)
-        .overlay(alignment: .top) { LinearGradient(colors: [.white.opacity(0.16), .white.opacity(0.03)], startPoint: .top, endPoint: .bottom).frame(height: 99) }
-        .overlay { Rectangle().fill(.black.opacity(0.7)).frame(height: 3) }
-        .clipShape(shape)
-        .glass(shape, tint: .black.opacity(0.55))
+        .frame(width: 252, height: 236).clipShape(shape)
+        .overlay { shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.2), .white.opacity(0.04)], startPoint: .top, endPoint: .bottom), lineWidth: 1) }
     }
 }
 
-// ---- digital: lit segments, like an alarm clock ----
+// ---- digital: slim segments in the soft red that is easy on the eyes at night ----
 private struct Digital: View {
     let face: Face
-    private static let lit = Color(red: 0.25, green: 1, blue: 0.6)
+    private static let lit = Color(red: 1, green: 0.27, blue: 0.23)
     /// Which of the seven are on: top, top right, bottom right, bottom, bottom left, top left, middle.
     private static let on: [[Int]] = [[0, 1, 2, 3, 4, 5], [1, 2], [0, 1, 6, 4, 3], [0, 1, 6, 2, 3], [5, 6, 1, 2], [0, 5, 6, 2, 3], [0, 5, 4, 3, 2, 6], [0, 1, 2], [0, 1, 2, 3, 4, 5, 6], [0, 1, 2, 3, 5, 6]]
     var body: some View {
-        Beside(face: face, spacing: 22, alignment: .bottom) {
-            HStack(spacing: 20) {
-                ForEach(face.main.indices, id: \.self) { i in
-                    let c = face.main[i]
-                    if let n = c.wholeNumberValue, n < 10 { segments(Set(Digital.on[n])) }
-                    else if c == "h" { segments([5, 4, 6, 2]) }
-                    else { VStack(spacing: 44) { if c == ":" { dot }; dot }.frame(height: 170, alignment: c == ":" ? .center : .bottom) }
-                }
-            }
-        } side: { Text(face.side).font(.system(size: 34, weight: .heavy, design: .monospaced)).foregroundStyle(Digital.lit).shadow(color: Digital.lit.opacity(0.8), radius: 10) }
-        .padding(.horizontal, 50).padding(.vertical, 40)
-        .glass(RoundedRectangle(cornerRadius: 34, style: .continuous), tint: .black.opacity(0.7))
+        HStack(spacing: 24) {
+            group(face.hours)
+            VStack(spacing: 38) { ForEach(0..<2) { _ in Circle().fill(Digital.lit).frame(width: 13, height: 13) } }
+            group(face.minutes)
+        }
+        .transformEffect(CGAffineTransform(a: 1, b: 0, c: -0.09, d: 1, tx: 6, ty: 0))
+        .pane(Color(red: 0.03, green: 0.025, blue: 0.03))
     }
-    private var dot: some View { Circle().fill(Digital.lit).frame(width: 20, height: 20).shadow(color: Digital.lit.opacity(0.8), radius: 10) }
-    private func segments(_ on: Set<Int>) -> some View {
-        ZStack {
-            ForEach(0..<7) { i in
-                Segment(place: i).fill(on.contains(i) ? Digital.lit : .white.opacity(0.06)).shadow(color: on.contains(i) ? Digital.lit.opacity(0.75) : .clear, radius: 10)
+    private func group(_ digits: String) -> some View {
+        HStack(spacing: 24) {
+            ForEach(Array(digits.enumerated()), id: \.offset) { _, c in
+                let on = Digital.on[min(9, c.wholeNumberValue ?? 0)]
+                ZStack { ForEach(0..<7) { i in Segment(place: i).fill(on.contains(i) ? Digital.lit : .white.opacity(0.045)) } }.frame(width: 78, height: 138)
             }
-        }.frame(width: 96, height: 170)
+        }
     }
     private struct Segment: Shape {
         let place: Int
         func path(in r: CGRect) -> Path {
-            let w: CGFloat = 18, h = w / 2, gap: CGFloat = 2.5
+            let h: CGFloat = 5.5, gap: CGFloat = 1.6
             let left = r.minX + h, right = r.maxX - h, top = r.minY + h, middle = r.midY, bottom = r.maxY - h
-            let ends: (CGPoint, CGPoint) = switch place {
+            let (a, b): (CGPoint, CGPoint) = switch place {
             case 0: (CGPoint(x: left, y: top), CGPoint(x: right, y: top))
             case 1: (CGPoint(x: right, y: top), CGPoint(x: right, y: middle))
             case 2: (CGPoint(x: right, y: middle), CGPoint(x: right, y: bottom))
@@ -373,7 +276,6 @@ private struct Digital: View {
             case 5: (CGPoint(x: left, y: top), CGPoint(x: left, y: middle))
             default: (CGPoint(x: left, y: middle), CGPoint(x: right, y: middle))
             }
-            let (a, b) = ends
             return Path {
                 if a.y == b.y {
                     $0.addLines([CGPoint(x: a.x + gap, y: a.y), CGPoint(x: a.x + h + gap, y: a.y - h), CGPoint(x: b.x - h - gap, y: a.y - h), CGPoint(x: b.x - gap, y: a.y), CGPoint(x: b.x - h - gap, y: a.y + h), CGPoint(x: a.x + h + gap, y: a.y + h)])
@@ -390,17 +292,14 @@ private struct Digital: View {
 struct ThemePicker: View {
     @ObservedObject var clock: Clock
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Pick your time").font(.system(size: 30, weight: .heavy, design: .rounded))
-                Text("Then move your mouse to the bottom right corner to see it.").font(.system(size: 14, weight: .medium, design: .rounded)).foregroundStyle(.white.opacity(0.75))
-            }.padding(.leading, 6)
-            LazyVGrid(columns: Array(repeating: GridItem(.fixed(270), spacing: 16), count: 2), spacing: 16) {
+        VStack(spacing: 24) {
+            Text("Themes").font(.system(size: 13, weight: .semibold))
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(236), spacing: 20), count: 2), spacing: 18) {
                 ForEach(Theme.allCases) { theme in Tile(theme: theme, clock: clock) }
             }
         }
-        .foregroundStyle(.white).padding(.horizontal, 28).padding(.top, 48).padding(.bottom, 28)
-        .background { Color.black.ignoresSafeArea() }.preferredColorScheme(.dark)
+        .padding(.horizontal, 28).padding(.top, 8).padding(.bottom, 26)
+        .background { Color(white: 0.09).ignoresSafeArea() }.preferredColorScheme(.dark)
     }
 }
 
@@ -408,37 +307,38 @@ private struct Tile: View {
     let theme: Theme
     @ObservedObject var clock: Clock
     var body: some View {
-        let on = clock.theme == theme, shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
-        Button { withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) { clock.theme = theme } } label: {
-            ZStack(alignment: .bottomLeading) {
-                Backdrop()
-                ThemedTime(theme: theme, text: clock.text, moving: clock.picking).scaleEffect(0.3).frame(width: 270, height: 118).offset(y: -20)
-                HStack(spacing: 6) {
-                    if on { Image(systemName: "checkmark.circle.fill").foregroundStyle(Color(red: 0.3, green: 0.75, blue: 1)) }
-                    Text(theme.rawValue)
-                }.font(.system(size: 13, weight: .bold, design: .rounded)).padding(12)
-            }
-            .frame(width: 270, height: 136).clipShape(shape)
-            .overlay { shape.strokeBorder(on ? Color(red: 0.3, green: 0.75, blue: 1) : .white.opacity(0.12), lineWidth: on ? 3 : 1) }
-            .contentShape(shape)
+        let on = clock.theme == theme, shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        Button { withAnimation(.snappy(duration: 0.25)) { clock.theme = theme } } label: {
+            VStack(spacing: 8) {
+                ZStack {
+                    Backdrop()
+                    ThemedTime(theme: theme, text: clock.text, moving: clock.picking).scaleEffect(0.29).frame(width: 236, height: 132)
+                }
+                .frame(width: 236, height: 132).clipShape(shape)
+                .overlay { shape.strokeBorder(.white.opacity(0.1), lineWidth: 1) }
+                .padding(4)
+                .overlay { RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color.accentColor, lineWidth: 3).opacity(on ? 1 : 0) }
+                .padding(-4)
+                Text(theme.rawValue).font(.system(size: 12, weight: on ? .semibold : .regular)).foregroundStyle(on ? .primary : .secondary)
+            }.contentShape(Rectangle())
         }
-        .buttonStyle(Squish()).accessibilityLabel(theme.rawValue).accessibilityAddTraits(on ? .isSelected : [])
+        .buttonStyle(Press()).accessibilityLabel(theme.rawValue).accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
-private struct Squish: ButtonStyle {
+private struct Press: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.scaleEffect(configuration.isPressed ? 0.95 : 1).animation(.spring(response: 0.3, dampingFraction: 0.6), value: configuration.isPressed)
+        configuration.label.scaleEffect(configuration.isPressed ? 0.97 : 1).animation(.snappy(duration: 0.2), value: configuration.isPressed)
     }
 }
 
-/// Something colorful for the glass to bend.
+/// A quiet wallpaper for the glass to bend.
 private struct Backdrop: View {
     var body: some View {
         ZStack {
-            LinearGradient(colors: [Color(red: 0.05, green: 0.12, blue: 0.4), Color(red: 0.03, green: 0.05, blue: 0.14)], startPoint: .topLeading, endPoint: .bottomTrailing)
-            Circle().fill(Color(red: 0.1, green: 0.55, blue: 1)).frame(width: 130).offset(x: -80, y: -40).blur(radius: 24)
-            Circle().fill(Color(red: 0.5, green: 0.3, blue: 1)).frame(width: 110).offset(x: 90, y: 30).blur(radius: 26)
+            LinearGradient(colors: [Color(red: 0.16, green: 0.33, blue: 0.62), Color(red: 0.36, green: 0.50, blue: 0.72), Color(red: 0.70, green: 0.62, blue: 0.70)], startPoint: .top, endPoint: .bottom)
+            Ellipse().fill(Color(red: 0.12, green: 0.22, blue: 0.42)).frame(width: 330, height: 120).offset(x: -60, y: 74).blur(radius: 7)
+            Ellipse().fill(Color(red: 0.08, green: 0.15, blue: 0.31)).frame(width: 320, height: 90).offset(x: 80, y: 80).blur(radius: 3)
         }
     }
 }

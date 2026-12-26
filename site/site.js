@@ -29,12 +29,6 @@ const seen = new IntersectionObserver((entries) => {
 document.querySelectorAll('[data-blur]').forEach((el) => seen.observe(el))
 
 // ---- the real time, the way this device writes it ----
-// the glass filter works in pixels, so small clocks need a finer one
-const fine = document.querySelector('#wet').cloneNode(true)
-fine.id = 'wet-small'
-for (const el of fine.children) for (const a of ['dx', 'dy', 'stdDeviation', 'radius']) if (el.hasAttribute(a)) el.setAttribute(a, el.getAttribute(a) * 0.42)
-document.querySelector('#wet').after(fine)
-
 const now = document.querySelectorAll('[data-now]')
 let theme = THEMES[0]
 function refresh() {
@@ -60,9 +54,11 @@ function pick(name) {
   refresh()
   choices.forEach((b) => b.setAttribute('aria-pressed', b.textContent === name))
   stage.setAttribute('aria-label', `The time in the ${name} theme`)
-  if (changed && !still) stage.animate([{ opacity: 0, filter: 'blur(18px)', scale: 0.86 }, { opacity: 1, filter: 'blur(0)', scale: 1 }], { duration: 520, easing: 'cubic-bezier(.3, 1.4, .5, 1)' })
+  if (changed && !still) stage.animate([{ opacity: 0, filter: 'blur(12px)', scale: 0.96 }, { opacity: 1, filter: 'blur(0)', scale: 1 }], { duration: 450, easing: 'cubic-bezier(.22, 1, .36, 1)' })
 }
 pick(theme)
+// the glass digits are drawn once, so draw them again when their font has arrived
+document.fonts.load('600 40px "Roboto Condensed"', '0123456789:').then(() => now.forEach((el) => draw(el, theme, el.dataset.text, true)))
 
 // ---- the page has a corner too: same distances as the app ----
 const overlay = document.querySelector('#overlay')

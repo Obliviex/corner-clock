@@ -13,7 +13,7 @@
 <link rel="icon" type="image/svg+xml" href="./img/icon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400..900&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400..900&family=Inter:wght@200;600&family=Roboto+Condensed:wght@600;700&display=swap">
 <link rel="stylesheet" href="./style.css">
 <script>document.documentElement.classList.add('js')</script>
 </head>
@@ -66,7 +66,7 @@
     <h2 data-blur>Eight ways to <em>tell time.</em></h2>
     <p data-blur>Pick one here and <span class="mouse">the corner of this page changes too.</span><span class="touch">see your own time in it.</span> In the app, click the clock in the menu bar and choose Themes.</p>
     <div class="stage" data-blur>
-      <i></i><i></i><i></i>
+      <i></i><i></i>
       <div class="shown" data-now id="stage" role="img" aria-label="The time in the chosen theme">9:41 AM</div>
     </div>
     <div class="choose" role="group" aria-label="Theme" data-blur></div>
@@ -109,22 +109,6 @@
 
 <footer><span>Corner Clock</span><a href="https://obliviex.github.io/">More apps by Obliviex</a></footer>
 <div id="overlay" data-now aria-hidden="true">9:41 AM</div>
-<svg width="0" height="0" aria-hidden="true" style="position:absolute">
-  <!-- turns plain letters into drops of water: clear in the middle, light along one edge, dark along the other -->
-  <filter id="wet" x="-10%" y="-20%" width="120%" height="150%" color-interpolation-filters="sRGB">
-    <feMorphology in="SourceAlpha" operator="erode" radius="1.2" result="thin"/>
-    <feGaussianBlur in="thin" stdDeviation="8" result="soft"/>
-    <feOffset in="soft" dx="-4" dy="-6" result="up"/>
-    <feOffset in="soft" dx="4" dy="6" result="down"/>
-    <feFlood flood-color="#fff" flood-opacity=".95"/><feComposite in2="down" operator="out"/><feComposite in2="SourceAlpha" operator="in" result="light"/>
-    <feFlood flood-color="#0a1f55" flood-opacity=".75"/><feComposite in2="up" operator="out"/><feComposite in2="SourceAlpha" operator="in" result="deep"/>
-    <feFlood flood-color="#fff" flood-opacity=".95"/><feComposite in2="thin" operator="out"/><feComposite in2="SourceAlpha" operator="in" result="edge"/>
-    <feFlood flood-color="#6a8ee8" flood-opacity=".42"/><feComposite in2="SourceAlpha" operator="in" result="body"/>
-    <feGaussianBlur in="SourceAlpha" stdDeviation="10"/><feOffset dy="10"/><feComposite in2="SourceAlpha" operator="out" result="fall"/>
-    <feFlood flood-color="#06103a" flood-opacity=".42"/><feComposite in2="fall" operator="in" result="shadow"/>
-    <feMerge><feMergeNode in="shadow"/><feMergeNode in="body"/><feMergeNode in="deep"/><feMergeNode in="light"/><feMergeNode in="edge"/></feMerge>
-  </filter>
-</svg>
 <script type="module" src="./site.js"></script>
 </body>
 </html>

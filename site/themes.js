@@ -7,87 +7,96 @@ const make = (tag, className, text) => {
   if (text !== undefined) el.textContent = text
   return el
 }
-const isDigit = (c) => c >= '0' && c <= '9'
-
-/** "8:20 PM" is the big part and what stands beside it, in whichever order this language uses. */
-function split(text) {
-  const from = text.search(/\d/)
-  const to = text.length - [...text].reverse().join('').search(/\d/)
-  const before = text.slice(0, from).trim()
-  return { main: text.slice(from, to).replace(/\s/g, ''), side: before || text.slice(to).trim(), first: !!before }
-}
-
-// ---- pixel letters: rows of 5, most significant block on the left ----
-const PIXELS = {
-  0: '0e11131519110e', 1: '040c040404040e', 2: '0e11010608101f', 3: '0e11010601110e', 4: '1111111f010101', 5: '1f101e0101110e',
-  6: '0e10101e11110e', 7: '1f010204040404', 8: '0e11110e11110e', 9: '0e11110f01010e', A: '0e11111f111111', P: '1e11111e101010', M: '111b1515111111',
-  ':': [0, 0, 1, 0, 1, 0, 0], '.': [0, 0, 0, 0, 0, 0, 1], h: '1010101e121212',
-}
-const rowsOf = (c) => typeof PIXELS[c] === 'string' ? PIXELS[c].match(/../g).map((x) => parseInt(x, 16)) : PIXELS[c]
-function pixels(text, className) {
-  const cell = 16
-  const letters = [...text].filter((c) => PIXELS[c])
-  const wide = (c) => (Array.isArray(PIXELS[c]) ? 1 : 5)
-  const width = letters.reduce((n, c) => n + wide(c) + 1, -1)
-  const canvas = make('canvas', className)
-  canvas.width = (width + 0.5) * cell
-  canvas.height = 7.5 * cell
-  canvas.style.aspectRatio = `${canvas.width} / ${canvas.height}`
-  const g = canvas.getContext('2d')
-  for (const shadow of [true, false]) {
-    let x = 0
-    for (const c of letters) {
-      const w = wide(c)
-      rowsOf(c).forEach((bits, r) => {
-        for (let i = 0; i < w; i++) {
-          if (!(bits >> (w - 1 - i) & 1)) continue
-          const px = (x + i) * cell
-          const py = r * cell
-          if (shadow) { g.fillStyle = 'rgb(0 0 0 / .55)'; g.fillRect(px + cell * 0.45, py + cell * 0.45, cell, cell); continue }
-          const down = r / 6
-          const box = (color, ...at) => { g.fillStyle = color; g.fillRect(...at) }
-          box(`rgb(${115 - 84 * down} ${242 - 89 * down} 255)`, px, py, cell, cell)
-          box('rgb(255 255 255 / .6)', px, py, cell, 3)
-          box('rgb(255 255 255 / .35)', px, py, 3, cell)
-          box('rgb(0 0 0 / .22)', px, py + cell - 3, cell, 3)
-        }
-      })
-      x += w + 1
-    }
-  }
-  return canvas
-}
-
-// ---- lit segments: top, top right, bottom right, bottom, bottom left, top left, middle ----
-const ON = ['012345', '12', '01643', '01623', '5612', '05623', '054326', '012', '0123456', '012356']
-const ACROSS = (y) => `11.5,${y} 20.5,${y - 9} 75.5,${y - 9} 84.5,${y} 75.5,${y + 9} 20.5,${y + 9}`
-const DOWN = (x, a, b) => `${x},${a + 2.5} ${x + 9},${a + 11.5} ${x + 9},${b - 11.5} ${x},${b - 2.5} ${x - 9},${b - 11.5} ${x - 9},${a + 11.5}`
-const SEGMENTS = [ACROSS(9), DOWN(87, 9, 85), DOWN(87, 85, 161), ACROSS(161), DOWN(9, 85, 161), DOWN(9, 9, 85), ACROSS(85)]
-function segments(c) {
-  const on = c === 'h' ? '5462' : ON[c]
-  const box = make('span', 'seg')
-  box.innerHTML = `<svg viewBox="0 0 96 170">${SEGMENTS.map((p, i) => `<polygon points="${p}"${on.includes(i) ? ' class="lit"' : ''}/>`).join('')}</svg>`
+const svg = (w, h, inside, className) => {
+  const box = make('span', className)
+  box.innerHTML = `<svg viewBox="0 0 ${w} ${h}" style="aspect-ratio:${w}/${h}">${inside}</svg>`
   return box
 }
 
-/** Fills `el` with the time. Digits that changed since last time turn over in the Flip theme. */
-export function draw(el, theme, text) {
-  if (el.dataset.theme === theme && el.dataset.text === text) return
-  const old = el.dataset.theme === theme ? split(el.dataset.text ?? '').main : ''
+// ---- pixel: a bitmap face with two-pixel strokes. One number per row, 7 blocks wide ----
+const PIXELS = [
+  [62, 127, 99, 99, 99, 99, 99, 99, 99, 127, 62], [3, 7, 15, 3, 3, 3, 3, 3, 3, 3, 3], [62, 127, 99, 3, 7, 14, 28, 56, 112, 127, 127], [62, 127, 99, 3, 31, 30, 3, 3, 99, 127, 62],
+  [7, 15, 27, 51, 99, 99, 127, 127, 3, 3, 3], [127, 127, 96, 96, 126, 127, 3, 3, 99, 127, 62], [62, 127, 96, 96, 126, 127, 99, 99, 99, 127, 62], [127, 127, 3, 3, 6, 6, 12, 12, 24, 24, 24],
+  [62, 127, 99, 99, 62, 127, 99, 99, 99, 127, 62], [62, 127, 99, 99, 99, 127, 63, 3, 3, 127, 62]]
+const COLON = [0, 0, 3, 3, 0, 0, 0, 3, 3, 0, 0]
+function pixels(text) {
+  let x = 0
+  let path = ''
+  for (const c of text) {
+    const wide = c === ':' ? 2 : c === '1' ? 4 : 7
+    ;(c === ':' ? COLON : PIXELS[c]).forEach((bits, y) => { for (let i = 0; i < wide; i++) if (bits >> (wide - 1 - i) & 1) path += `M${x + i} ${y}h1v1h-1z` })
+    x += wide + 2
+  }
+  return svg(x - 2, 11, `<path shape-rendering="crispEdges" d="${path}"/>`, 'bitmap')
+}
+
+// ---- digital: top, top right, bottom right, bottom, bottom left, top left, middle ----
+const ON = ['012345', '12', '01643', '01623', '5612', '05623', '054326', '012', '0123456', '012356']
+const across = (y) => `7.1,${y} 12.6,${y - 5.5} 65.4,${y - 5.5} 70.9,${y} 65.4,${y + 5.5} 12.6,${y + 5.5}`
+const down = (x, a, b) => `${x},${a + 1.6} ${x + 5.5},${a + 7.1} ${x + 5.5},${b - 7.1} ${x},${b - 1.6} ${x - 5.5},${b - 7.1} ${x - 5.5},${a + 7.1}`
+const SEGMENTS = [across(5.5), down(72.5, 5.5, 69), down(72.5, 69, 132.5), across(132.5), down(5.5, 69, 132.5), down(5.5, 5.5, 69), across(69)]
+const segments = (c) => svg(78, 138, SEGMENTS.map((p, i) => `<polygon points="${p}"${ON[c].includes(i) ? ' class="lit"' : ''}/>`).join(''), 'seg')
+
+// ---- liquid glass: the digits are cut out of a pane that blurs what is behind it ----
+function liquid(text) {
+  const size = 300
+  const room = 60
+  const font = `600 ${size}px "Roboto Condensed", system-ui, sans-serif`
+  const canvas = () => { const c = make('canvas'); const g = c.getContext('2d'); return [c, g] }
+  const [cut, g] = canvas()
+  g.font = font
+  g.letterSpacing = '-5px'
+  // the colon belongs in the middle of the digits, not on the line they stand on
+  const parts = text.split(/(:)/)
+  const widths = parts.map((p) => g.measureText(p).width * (p === ':' ? 0.93 : 0.985))
+  const width = Math.ceil(widths.reduce((a, b) => a + b, 0))
+  const tall = Math.ceil(size * 0.72)
+  const write = (g, dx = 0, dy = 0) => {
+    let x = room + dx
+    parts.forEach((p, i) => { g.fillText(p, x, room + tall + dy - (p === ':' ? size * 0.085 : 0)); x += widths[i] })
+  }
+  const [edge, e] = canvas()
+  for (const [c, k] of [[cut, g], [edge, e]]) { c.width = width + room * 2; c.height = tall + room * 2; k.font = font; k.letterSpacing = '-5px'; k.fillStyle = '#fff' }
+  write(g)
+  // a thin line of light where the glass faces up, and a fainter one below
+  const rim = (dx, dy, strength) => {
+    const [c, k] = canvas()
+    c.width = edge.width; c.height = edge.height; k.font = font; k.letterSpacing = '-5px'; k.fillStyle = `rgb(255 255 255 / ${strength})`
+    write(k); k.globalCompositeOperation = 'destination-out'; k.fillStyle = '#000'; write(k, dx, dy)
+    return c
+  }
+  e.shadowColor = 'rgb(8 14 40 / .3)'; e.shadowBlur = 34; e.shadowOffsetY = 12
+  write(e)
+  e.shadowColor = 'transparent'; e.globalCompositeOperation = 'destination-out'; write(e)
+  e.globalCompositeOperation = 'source-over'
+  e.drawImage(rim(1.6, 2.6, 0.85), 0, 0); e.drawImage(rim(-1.2, -2, 0.4), 0, 0)
+  const box = make('span', 'main')
+  box.style.width = `${edge.width / 176}em`
+  box.style.aspectRatio = `${edge.width} / ${edge.height}`
+  const pane = make('i')
+  pane.style.maskImage = pane.style.webkitMaskImage = `url(${cut.toDataURL()})`
+  box.append(edge, pane)
+  return box
+}
+
+/** Fills `el` with the time. AM and PM are left out, as in the app. */
+export function draw(el, theme, text, again = false) {
+  if (!again && el.dataset.theme === theme && el.dataset.text === text) return
+  const before = el.dataset.theme === theme ? (el.dataset.text ?? '').match(/\d+/g) ?? [] : []
   el.dataset.theme = theme
   el.dataset.text = text
-  const { main, side, first } = split(text)
+  const [hours = '', minutes = ''] = text.match(/\d+/g) ?? []
+  const time = `${hours}:${minutes}`
   const face = make('span', `face ${theme.split(' ')[0].toLowerCase()}`)
-  const big = make('span', 'main')
-  let small = side ? make('span', 'side', side) : null
+  const colon = () => make('b', 'colon', ':')
+  const digits = (s, className) => [...s].map((c) => make('span', className, c))
   switch (theme) {
-    case 'Frost': big.textContent = text; small = null; break
-    case 'Bubbles': [...main].forEach((c, i) => { const b = make('span', isDigit(c) ? 'drop' : 'drop tiny', c); b.style.setProperty('--n', i); big.append(b) }); small?.classList.add('drop'); break
-    case 'Pixel': big.append(pixels(main)); if (small && [...side].every((c) => PIXELS[c])) small.replaceChildren(pixels(side)); break
-    case 'Flip': [...main].forEach((c, i) => big.append(isDigit(c) ? make('span', old && old[i] !== c ? 'card turn' : 'card', c) : make('span', 'dots', c))); break
-    case 'Digital': [...main].forEach((c) => big.append(isDigit(c) || c === 'h' ? segments(c) : make('span', c === ':' ? 'dots two' : 'dots'))); break
-    default: big.textContent = main; big.dataset.t = main
+    case 'Liquid Glass': face.append(liquid(time)); break
+    case 'Bubbles': face.append(...digits(hours, 'drop'), make('b', 'dots'), ...digits(minutes, 'drop')); break
+    case 'Pixel': face.append(pixels(time)); break
+    case 'Flip': [hours, minutes].forEach((s, i) => { const card = make('span', 'card'); card.append(make('span', before.length && before[i] !== s ? 'turn' : '', s)); face.append(card) }); break
+    case 'Digital': face.append(...[...hours].map(segments), make('b', 'dots'), ...[...minutes].map(segments)); break
+    default: { const words = make('span', 'words'); words.append(hours, colon(), minutes); face.append(words) }
   }
-  face.append(...(small ? first ? [small, big] : [big, small] : [big]))
   el.replaceChildren(face)
 }

@@ -36,6 +36,15 @@ final class Clock: ObservableObject {
     }
 }
 
+/// macOS only draws glass with its light and depth in the window being used. The clock never is that window,
+/// since it mustn't take the keyboard, so it says it is.
+final class ClockPanel: NSPanel {
+    override var isKeyWindow: Bool { true }
+    override var isMainWindow: Bool { true }
+    /// What the glass itself asks. If a future macOS stops asking, the glass is only a little plainer.
+    @objc(_hasActiveAppearance) func hasActiveAppearance() -> Bool { true }
+}
+
 /// Swells into view and shrinks away again.
 struct ClockView: View {
     @ObservedObject var clock: Clock
@@ -43,8 +52,8 @@ struct ClockView: View {
 
     var body: some View {
         ThemedTime(theme: clock.theme, text: clock.text, moving: clock.shown)
-            .scaleEffect(clock.shown || still ? 1 : 0.82)
-            .animation(.spring(response: 0.38, dampingFraction: 0.68), value: clock.shown)
+            .scaleEffect(clock.shown || still ? 1 : 0.92)
+            .animation(.spring(response: 0.36, dampingFraction: 0.86), value: clock.shown)
             .padding(40)
     }
 }
@@ -66,7 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         clock.refresh()
         host = NSHostingView(rootView: ClockView(clock: clock))
 
-        panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
+        panel = ClockPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
                         backing: .buffered, defer: false)
         panel.contentView = host
         panel.isOpaque = false
